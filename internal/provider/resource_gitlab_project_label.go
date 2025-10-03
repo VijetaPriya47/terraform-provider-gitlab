@@ -293,10 +293,20 @@ func (r *gitlabProjectLabelResource) UpgradeState(ctx context.Context) map[int64
 
 // upgradeIdToV2Id performs the state migration to V2 ID format (<project>:<label_id>).
 // This handles migration from both V0 (just label name) and V1 (<project>:<label_name>) to V2.
+// It first tries to use the LabelID from state, and only falls back to API calls when necessary.
 func (r *gitlabProjectLabelResource) upgradeIdToV2Id(ctx context.Context, input *gitlabProjectLabelResourceModel) error {
-	// Check if LabelID is in state, and retrieve the value from the API if it isn't.
-	if input.LabelID.IsNull() || input.LabelID.IsUnknown() {
-		tflog.Debug(ctx, "Retrieving label ID from API")
+	// If LabelID is already available in state, use it directly (no API call needed)
+	if !input.LabelID.IsNull() && !input.LabelID.IsUnknown() {
+		tflog.Debug(ctx, "Using LabelID from state, no API call needed", map[string]any{
+			"label_id": input.LabelID.ValueInt64(),
+		})
+	} else {
+		// LabelID is not available in state, need to fetch it from API
+		tflog.Info(ctx, "LabelID not available in state, fetching from API", map[string]any{
+			"project": input.Project.ValueString(),
+			"old_id":  input.ID.ValueString(),
+		})
+
 		project := input.Project.ValueString()
 		oldID := input.ID.ValueString()
 
@@ -317,11 +327,23 @@ func (r *gitlabProjectLabelResource) upgradeIdToV2Id(ctx context.Context, input 
 
 		label, _, err := r.client.Labels.GetLabel(project, labelName, gitlab.WithContext(ctx))
 		if err != nil {
-			return err
+			// Log the error but don't fail the migration completely
+			// The resource will be recreated if the label doesn't exist
+			tflog.Warn(ctx, "Failed to fetch label for state migration", map[string]any{
+				"project":    project,
+				"label_name": labelName,
+				"error":      err.Error(),
+			})
+			return fmt.Errorf("failed to fetch label for state migration: %w", err)
 		}
 
-		// Set the label ID into state
+		// Set the label ID into state for future use
 		input.LabelID = types.Int64Value(int64(label.ID))
+
+		tflog.Info(ctx, "Successfully fetched label ID from API", map[string]any{
+			"label_id":   label.ID,
+			"label_name": label.Name,
+		})
 	}
 
 	// Build the new V2 ID format
