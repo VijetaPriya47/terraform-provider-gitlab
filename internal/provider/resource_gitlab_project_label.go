@@ -166,7 +166,7 @@ func (r *gitlabProjectLabelResource) Create(ctx context.Context, req resource.Cr
 		return
 	}
 
-	labelID := strconv.Itoa(label.ID)
+	labelID := strconv.FormatInt(int64(label.ID), 10)
 	data.ID = types.StringValue(utils.BuildTwoPartID(&project, &labelID))
 	data.modelToStateModel(label, color, project)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
