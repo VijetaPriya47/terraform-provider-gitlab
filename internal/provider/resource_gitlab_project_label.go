@@ -185,7 +185,7 @@ func (r *gitlabProjectLabelResource) Read(ctx context.Context, req resource.Read
 		return
 	}
 
-	label, _, err := r.client.Labels.GetLabel(project, labelID, gitlab.WithContext(ctx))
+	label, _, err := r.client.Labels.GetLabel(project, strconv.Itoa(labelID), gitlab.WithContext(ctx))
 	if err != nil {
 		if api.Is404(err) {
 			resp.Diagnostics.AddWarning("GitLab API error occured", fmt.Sprintf("Project label doesn't exist anymore, removing from state: %s", err.Error()))
@@ -223,7 +223,7 @@ func (r *gitlabProjectLabelResource) Update(ctx context.Context, req resource.Up
 	}
 
 	tflog.Debug(ctx, fmt.Sprintf("[DEBUG] update gitlab label %s", data.ID.ValueString()))
-	label, _, err := r.client.Labels.UpdateLabel(project, labelID, options, gitlab.WithContext(ctx))
+	label, _, err := r.client.Labels.UpdateLabel(project, strconv.Itoa(labelID), options, gitlab.WithContext(ctx))
 	if err != nil {
 		resp.Diagnostics.AddError("GitLab API error occured", fmt.Sprintf("Unable to update project label: %s", err.Error()))
 		return
@@ -246,7 +246,7 @@ func (r *gitlabProjectLabelResource) Delete(ctx context.Context, req resource.De
 		return
 	}
 
-	_, err = r.client.Labels.DeleteLabel(project, labelID, nil, gitlab.WithContext(ctx))
+	_, err = r.client.Labels.DeleteLabel(project, strconv.Itoa(labelID), nil, gitlab.WithContext(ctx))
 	if err != nil {
 		resp.Diagnostics.AddError("GitLab API error occured", fmt.Sprintf("Unable to delete project label: %s", err.Error()))
 		return
@@ -269,7 +269,7 @@ func (r *gitlabProjectLabelResource) UpgradeState(ctx context.Context) map[int64
 		err := r.upgradeIdToV2Id(ctx, &data)
 		if err != nil {
 			tflog.Error(ctx, "Failed to upgrade resource ID", map[string]any{
-				"oldId":  data.ID.ValueString(),
+				"oldId":   data.ID.ValueString(),
 				"project": data.Project.ValueString(),
 			})
 			resp.Diagnostics.AddError("Failed to upgrade resource ID", fmt.Sprintf("Unable to upgrade resource ID: %s, %s", data.ID.ValueString(), err.Error()))
@@ -352,9 +352,9 @@ func (r *gitlabProjectLabelResource) upgradeIdToV2Id(ctx context.Context, input 
 	newID := utils.BuildTwoPartID(&project, &stringLabelID)
 
 	tflog.Debug(ctx, "Upgrading state to the V2 ID", map[string]any{
-		"oldId":  input.ID.ValueString(),
+		"oldId":   input.ID.ValueString(),
 		"project": project,
-		"newId":  newID,
+		"newId":   newID,
 	})
 
 	input.ID = types.StringValue(newID)

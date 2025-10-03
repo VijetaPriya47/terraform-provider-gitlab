@@ -4,12 +4,10 @@
 package provider
 
 import (
-	"context"
 	"fmt"
-	"reflect"
+	"strconv"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -313,7 +311,7 @@ func testAccCheckGitlabProjectLabelDestroy(s *terraform.State) error {
 			return fmt.Errorf("Failed to parse project label id %q: %w", rs.Primary.ID, err)
 		}
 
-		_, _, err = testutil.TestGitlabClient.Labels.GetLabel(projectName, labelID)
+		_, _, err = testutil.TestGitlabClient.Labels.GetLabel(projectName, strconv.Itoa(labelID))
 		if err == nil {
 			return fmt.Errorf("Project label %d in project %s still exists", labelID, projectName)
 		}
