@@ -325,7 +325,7 @@ func (r *gitlabProjectLabelResource) upgradeIdToV2Id(ctx context.Context, input 
 	}
 
 	// Build the new V2 ID format
-	stringLabelID := strconv.Itoa(int(input.LabelID.ValueInt64()))
+	stringLabelID := strconv.FormatInt(input.LabelID.ValueInt64(), 10)
 	project := input.Project.ValueString()
 	newID := utils.BuildTwoPartID(&project, &stringLabelID)
 
