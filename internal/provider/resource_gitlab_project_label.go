@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -96,12 +97,14 @@ func (r *gitlabProjectLabelResource) Schema(ctx context.Context, req resource.Sc
 
 func (r *gitlabProjectLabelResource) getV1Schema() schema.Schema {
 	toReturn := schema.Schema{
-		MarkdownDescription: r.ResourceDescription,
-		DeprecationMessage:  r.DeprecationMessage,
-		Version:             1,
+		MarkdownDescription: `The ` + "`" + fmt.Sprintf(`gitlab%s`, r.ResourceName) + "`" + ` resource manages the lifecycle of a project label.
+
+**Upstream API**: [GitLab REST API docs](https://docs.gitlab.com/api/labels/#get-a-single-project-label)`,
+		DeprecationMessage: r.DeprecationMessage,
+		Version:            2,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				MarkdownDescription: "The ID of this Terraform resource. In the format of `<project-id>:<label-name>`.",
+				MarkdownDescription: "The ID of this Terraform resource. In the format of `<project-id>:<label-id>`.",
 				Computed:            true,
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
@@ -117,7 +120,6 @@ func (r *gitlabProjectLabelResource) getV1Schema() schema.Schema {
 			"name": schema.StringAttribute{
 				MarkdownDescription: "The name of the label.",
 				Required:            true,
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"color": schema.StringAttribute{
 				MarkdownDescription: "The color of the label given in 6-digit hex notation with leading '#' sign (e.g. #FFAABB) or one of the [CSS color names](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value#Color_keywords).",
@@ -164,7 +166,8 @@ func (r *gitlabProjectLabelResource) Create(ctx context.Context, req resource.Cr
 		return
 	}
 
-	data.ID = types.StringValue(utils.BuildTwoPartID(&project, data.Name.ValueStringPointer()))
+	labelID := strconv.Itoa(label.ID)
+	data.ID = types.StringValue(utils.BuildTwoPartID(&project, &labelID))
 	data.modelToStateModel(label, color, project)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -176,13 +179,13 @@ func (r *gitlabProjectLabelResource) Read(ctx context.Context, req resource.Read
 		return
 	}
 
-	project, labelName, err := data.ResourceGitlabProjectLabelParseID(data.ID.ValueString())
+	project, labelID, err := data.ResourceGitlabProjectLabelParseID(data.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read resource ID", fmt.Sprintf("Unable to parse resource ID: %s, %s", data.ID.ValueString(), err.Error()))
 		return
 	}
 
-	label, _, err := r.client.Labels.GetLabel(project, labelName, gitlab.WithContext(ctx))
+	label, _, err := r.client.Labels.GetLabel(project, labelID, gitlab.WithContext(ctx))
 	if err != nil {
 		if api.Is404(err) {
 			resp.Diagnostics.AddWarning("GitLab API error occured", fmt.Sprintf("Project label doesn't exist anymore, removing from state: %s", err.Error()))
@@ -203,7 +206,7 @@ func (r *gitlabProjectLabelResource) Update(ctx context.Context, req resource.Up
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	project, labelName, err := data.ResourceGitlabProjectLabelParseID(data.ID.ValueString())
+	project, labelID, err := data.ResourceGitlabProjectLabelParseID(data.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read resource ID", fmt.Sprintf("Unable to parse resource ID: %s, %s", data.ID.ValueString(), err.Error()))
 		return
@@ -211,8 +214,8 @@ func (r *gitlabProjectLabelResource) Update(ctx context.Context, req resource.Up
 
 	color := data.Color.ValueString()
 	options := &gitlab.UpdateLabelOptions{
-		Name:  gitlab.Ptr(data.Name.ValueString()),
-		Color: gitlab.Ptr(color),
+		NewName: gitlab.Ptr(data.Name.ValueString()),
+		Color:   gitlab.Ptr(color),
 	}
 
 	if !data.Description.IsNull() && !data.Description.IsUnknown() {
@@ -220,7 +223,7 @@ func (r *gitlabProjectLabelResource) Update(ctx context.Context, req resource.Up
 	}
 
 	tflog.Debug(ctx, fmt.Sprintf("[DEBUG] update gitlab label %s", data.ID.ValueString()))
-	label, _, err := r.client.Labels.UpdateLabel(project, labelName, options, gitlab.WithContext(ctx))
+	label, _, err := r.client.Labels.UpdateLabel(project, labelID, options, gitlab.WithContext(ctx))
 	if err != nil {
 		resp.Diagnostics.AddError("GitLab API error occured", fmt.Sprintf("Unable to update project label: %s", err.Error()))
 		return
@@ -237,13 +240,13 @@ func (r *gitlabProjectLabelResource) Delete(ctx context.Context, req resource.De
 		return
 	}
 
-	project, labelName, err := data.ResourceGitlabProjectLabelParseID(data.ID.ValueString())
+	project, labelID, err := data.ResourceGitlabProjectLabelParseID(data.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read resource ID", fmt.Sprintf("Unable to parse resource ID: %s, %s", data.ID.ValueString(), err.Error()))
 		return
 	}
 
-	_, err = r.client.Labels.DeleteLabel(project, labelName, nil, gitlab.WithContext(ctx))
+	_, err = r.client.Labels.DeleteLabel(project, labelID, nil, gitlab.WithContext(ctx))
 	if err != nil {
 		resp.Diagnostics.AddError("GitLab API error occured", fmt.Sprintf("Unable to delete project label: %s", err.Error()))
 		return
@@ -255,31 +258,85 @@ func (r *gitlabProjectLabelResource) Delete(ctx context.Context, req resource.De
 func (r *gitlabProjectLabelResource) UpgradeState(ctx context.Context) map[int64]resource.StateUpgrader {
 	schema := r.getV1Schema()
 
+	// Create the upgrader function for V0->V1 and V1->V2
+	upgraderFunction := func(ctx context.Context, req resource.UpgradeStateRequest, resp *resource.UpgradeStateResponse) {
+		var data gitlabProjectLabelResourceModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+
+		err := r.upgradeIdToV2Id(ctx, &data)
+		if err != nil {
+			tflog.Error(ctx, "Failed to upgrade resource ID", map[string]any{
+				"oldId":  data.ID.ValueString(),
+				"project": data.Project.ValueString(),
+			})
+			resp.Diagnostics.AddError("Failed to upgrade resource ID", fmt.Sprintf("Unable to upgrade resource ID: %s, %s", data.ID.ValueString(), err.Error()))
+			return
+		}
+
+		resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+	}
+
 	return map[int64]resource.StateUpgrader{
 		0: {
-			PriorSchema: &schema,
-			StateUpgrader: func(ctx context.Context, req resource.UpgradeStateRequest, resp *resource.UpgradeStateResponse) {
-				var data gitlabProjectLabelResourceModel
-				resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
-				if resp.Diagnostics.HasError() {
-					return
-				}
-
-				newData := resourceGitlabProjectLabelStateUpgradeV0(ctx, &data)
-				resp.Diagnostics.Append(resp.State.Set(ctx, &newData)...)
-			},
+			PriorSchema:   &schema,
+			StateUpgrader: upgraderFunction,
+		},
+		1: {
+			PriorSchema:   &schema,
+			StateUpgrader: upgraderFunction,
 		},
 	}
 }
 
-// resourceGitlabProjectLabelStateUpgradeV0 performs the state migration from V0 to V1.
-func resourceGitlabProjectLabelStateUpgradeV0(ctx context.Context, data *gitlabProjectLabelResourceModel) *gitlabProjectLabelResourceModel {
-	oldID := data.ID.ValueString()
-	project := data.Project.ValueString()
-	tflog.Debug(ctx, "attempting state migration from V0 to V1 - changing the `id` attribute format", map[string]any{"project": project, "v0-id": oldID})
-	data.ID = types.StringValue(utils.BuildTwoPartID(&project, &oldID))
-	tflog.Debug(ctx, "migrated `id` attribute for V0 to V1", map[string]any{"v0-id": oldID, "v1-id": data.ID.ValueString()})
-	return data
+// upgradeIdToV2Id performs the state migration to V2 ID format (<project>:<label_id>).
+// This handles migration from both V0 (just label name) and V1 (<project>:<label_name>) to V2.
+func (r *gitlabProjectLabelResource) upgradeIdToV2Id(ctx context.Context, input *gitlabProjectLabelResourceModel) error {
+	// Check if LabelID is in state, and retrieve the value from the API if it isn't.
+	if input.LabelID.IsNull() || input.LabelID.IsUnknown() {
+		tflog.Debug(ctx, "Retrieving label ID from API")
+		project := input.Project.ValueString()
+		oldID := input.ID.ValueString()
+
+		// Try to parse the old ID to get the label name
+		var labelName string
+		if _, parsedName, err := utils.ParseTwoPartID(oldID); err == nil {
+			// V1 format: <project>:<label_name>
+			labelName = parsedName
+		} else {
+			// V0 format: just the label name
+			labelName = oldID
+		}
+
+		tflog.Debug(ctx, "Fetching label by name to get label ID", map[string]any{
+			"project":    project,
+			"label_name": labelName,
+		})
+
+		label, _, err := r.client.Labels.GetLabel(project, labelName, gitlab.WithContext(ctx))
+		if err != nil {
+			return err
+		}
+
+		// Set the label ID into state
+		input.LabelID = types.Int64Value(int64(label.ID))
+	}
+
+	// Build the new V2 ID format
+	stringLabelID := strconv.Itoa(int(input.LabelID.ValueInt64()))
+	project := input.Project.ValueString()
+	newID := utils.BuildTwoPartID(&project, &stringLabelID)
+
+	tflog.Debug(ctx, "Upgrading state to the V2 ID", map[string]any{
+		"oldId":  input.ID.ValueString(),
+		"project": project,
+		"newId":  newID,
+	})
+
+	input.ID = types.StringValue(newID)
+	return nil
 }
 
 func (data *gitlabProjectLabelResourceModel) modelToStateModel(label *gitlab.Label, color string, project string) {
@@ -295,11 +352,16 @@ func (data *gitlabProjectLabelResourceModel) modelToStateModel(label *gitlab.Lab
 	data.Name = types.StringValue(label.Name)
 }
 
-func (d *gitlabProjectLabelResourceModel) ResourceGitlabProjectLabelParseID(id string) (string, string, error) {
-	project, labelName, err := utils.ParseTwoPartID(id)
+func (d *gitlabProjectLabelResourceModel) ResourceGitlabProjectLabelParseID(id string) (string, int, error) {
+	project, rawLabelID, err := utils.ParseTwoPartID(id)
 	if err != nil {
-		return "", "", err
+		return "", 0, err
 	}
 
-	return project, labelName, nil
+	labelID, err := strconv.Atoi(rawLabelID)
+	if err != nil {
+		return "", 0, err
+	}
+
+	return project, labelID, nil
 }

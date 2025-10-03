@@ -18,48 +18,8 @@ import (
 	"gitlab.com/gitlab-org/terraform-provider-gitlab/internal/provider/testutil"
 )
 
-func TestAcc_GitlabProjectLabel_StateUpgradeV0(t *testing.T) {
-	t.Parallel()
-
-	testcases := []struct {
-		name            string
-		givenV0State    gitlabProjectLabelResourceModel
-		expectedV1State gitlabProjectLabelResourceModel
-	}{
-		{
-			name: "Project With ID",
-			givenV0State: gitlabProjectLabelResourceModel{
-				Project: types.StringValue("99"),
-				ID:      types.StringValue("some-label"),
-			},
-			expectedV1State: gitlabProjectLabelResourceModel{
-				Project: types.StringValue("99"),
-				ID:      types.StringValue("99:some-label"),
-			},
-		},
-		{
-			name: "Project With Namespace",
-			givenV0State: gitlabProjectLabelResourceModel{
-				Project: types.StringValue("foo/bar"),
-				ID:      types.StringValue("some-label"),
-			},
-			expectedV1State: gitlabProjectLabelResourceModel{
-				Project: types.StringValue("foo/bar"),
-				ID:      types.StringValue("foo/bar:some-label"),
-			},
-		},
-	}
-
-	for _, tc := range testcases {
-		t.Run(tc.name, func(t *testing.T) {
-			actualV1State := resourceGitlabProjectLabelStateUpgradeV0(context.Background(), &tc.givenV0State)
-
-			if !reflect.DeepEqual(tc.expectedV1State, *actualV1State) {
-				t.Fatalf("\n\nexpected:\n\n%#v\n\ngot:\n\n%#v\n\n", tc.expectedV1State, actualV1State)
-			}
-		})
-	}
-}
+// Note: State upgrade tests are now integration tests that verify the actual migration
+// by creating resources with old provider versions and upgrading them.
 
 func TestAcc_GitlabProjectLabel_basic(t *testing.T) {
 	project := testutil.CreateProject(t)
@@ -86,7 +46,7 @@ func TestAcc_GitlabProjectLabel_basic(t *testing.T) {
 					resource.TestCheckResourceAttr("gitlab_project_label.fixme", "description", "fix this test"),
 				),
 			},
-			// Update the label to change the parameters
+			// Update the label to change the color and description
 			{
 				Config: fmt.Sprintf(`
 					resource "gitlab_project_label" "fixme" {
@@ -99,6 +59,23 @@ func TestAcc_GitlabProjectLabel_basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("gitlab_project_label.fixme", "project", fmt.Sprintf("%d", project.ID)),
 					resource.TestCheckResourceAttr("gitlab_project_label.fixme", "name", fmt.Sprintf("FIXME-%d", rInt)),
+					resource.TestCheckResourceAttr("gitlab_project_label.fixme", "color", "#ff0000"),
+					resource.TestCheckResourceAttr("gitlab_project_label.fixme", "description", "red label"),
+				),
+			},
+			// Update the label name (this should NOT force replacement)
+			{
+				Config: fmt.Sprintf(`
+					resource "gitlab_project_label" "fixme" {
+						project     = "%d"
+						name        = "RENAMED-%d"
+						color       = "#ff0000"
+						description = "red label"
+					}
+				`, project.ID, rInt),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("gitlab_project_label.fixme", "project", fmt.Sprintf("%d", project.ID)),
+					resource.TestCheckResourceAttr("gitlab_project_label.fixme", "name", fmt.Sprintf("RENAMED-%d", rInt)),
 					resource.TestCheckResourceAttr("gitlab_project_label.fixme", "color", "#ff0000"),
 					resource.TestCheckResourceAttr("gitlab_project_label.fixme", "description", "red label"),
 				),
@@ -331,14 +308,14 @@ func testAccCheckGitlabProjectLabelDestroy(s *terraform.State) error {
 			continue
 		}
 
-		projectName, labelName, err := (&gitlabProjectLabelResourceModel{}).ResourceGitlabProjectLabelParseID(rs.Primary.ID)
+		projectName, labelID, err := (&gitlabProjectLabelResourceModel{}).ResourceGitlabProjectLabelParseID(rs.Primary.ID)
 		if err != nil {
 			return fmt.Errorf("Failed to parse project label id %q: %w", rs.Primary.ID, err)
 		}
 
-		_, _, err = testutil.TestGitlabClient.Labels.GetLabel(projectName, labelName)
+		_, _, err = testutil.TestGitlabClient.Labels.GetLabel(projectName, labelID)
 		if err == nil {
-			return fmt.Errorf("Project label %s in project %s still exists", labelName, projectName)
+			return fmt.Errorf("Project label %d in project %s still exists", labelID, projectName)
 		}
 		if !api.Is404(err) {
 			return err
