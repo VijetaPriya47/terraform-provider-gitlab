@@ -334,16 +334,25 @@ func (r *gitlabProjectLabelResource) upgradeIdToV2Id(ctx context.Context, input 
 				"label_name": labelName,
 				"error":      err.Error(),
 			})
-			return fmt.Errorf("failed to fetch label for state migration: %w", err)
+			// Continue with migration without setting LabelID - resource will be recreated if needed
+		} else {
+			// Set the label ID into state for future use
+			input.LabelID = types.Int64Value(int64(label.ID))
+
+			tflog.Info(ctx, "Successfully fetched label ID from API", map[string]any{
+				"label_id":   label.ID,
+				"label_name": label.Name,
+			})
 		}
+	}
 
-		// Set the label ID into state for future use
-		input.LabelID = types.Int64Value(int64(label.ID))
-
-		tflog.Info(ctx, "Successfully fetched label ID from API", map[string]any{
-			"label_id":   label.ID,
-			"label_name": label.Name,
+	// Check if we have a valid LabelID to build the new ID format
+	if input.LabelID.IsNull() || input.LabelID.IsUnknown() {
+		tflog.Warn(ctx, "LabelID not available after migration attempt, keeping original ID", map[string]any{
+			"original_id": input.ID.ValueString(),
 		})
+		// Keep the original ID - Terraform will handle resource recreation if needed
+		return nil
 	}
 
 	// Build the new V2 ID format
