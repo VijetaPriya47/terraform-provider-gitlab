@@ -246,7 +246,7 @@ func (r *gitlabProjectLabelResource) Delete(ctx context.Context, req resource.De
 		return
 	}
 
-	_, err = r.client.Labels.DeleteLabel(project, strconv.Itoa(labelID), nil, gitlab.WithContext(ctx))
+	_, err = r.client.Labels.DeleteLabel(project, strconv.FormatInt(int64(labelID), 10), nil, gitlab.WithContext(ctx))
 	if err != nil {
 		resp.Diagnostics.AddError("GitLab API error occured", fmt.Sprintf("Unable to delete project label: %s", err.Error()))
 		return
