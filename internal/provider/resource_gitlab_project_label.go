@@ -185,7 +185,7 @@ func (r *gitlabProjectLabelResource) Read(ctx context.Context, req resource.Read
 		return
 	}
 
-	label, _, err := r.client.Labels.GetLabel(project, strconv.Itoa(labelID), gitlab.WithContext(ctx))
+	label, _, err := r.client.Labels.GetLabel(project, strconv.FormatInt(int64(labelID), 10), gitlab.WithContext(ctx))
 	if err != nil {
 		if api.Is404(err) {
 			resp.Diagnostics.AddWarning("GitLab API error occured", fmt.Sprintf("Project label doesn't exist anymore, removing from state: %s", err.Error()))
