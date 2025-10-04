@@ -223,7 +223,7 @@ func (r *gitlabProjectLabelResource) Update(ctx context.Context, req resource.Up
 	}
 
 	tflog.Debug(ctx, fmt.Sprintf("[DEBUG] update gitlab label %s", data.ID.ValueString()))
-	label, _, err := r.client.Labels.UpdateLabel(project, strconv.Itoa(labelID), options, gitlab.WithContext(ctx))
+	label, _, err := r.client.Labels.UpdateLabel(project, strconv.FormatInt(int64(labelID), 10), options, gitlab.WithContext(ctx))
 	if err != nil {
 		resp.Diagnostics.AddError("GitLab API error occured", fmt.Sprintf("Unable to update project label: %s", err.Error()))
 		return
