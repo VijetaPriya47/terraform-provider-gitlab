@@ -311,7 +311,7 @@ func testAccCheckGitlabProjectLabelDestroy(s *terraform.State) error {
 			return fmt.Errorf("Failed to parse project label id %q: %w", rs.Primary.ID, err)
 		}
 
-		_, _, err = testutil.TestGitlabClient.Labels.GetLabel(projectName, strconv.Itoa(labelID))
+		_, _, err = testutil.TestGitlabClient.Labels.GetLabel(projectName, strconv.FormatInt(int64(labelID), 10))
 		if err == nil {
 			return fmt.Errorf("Project label %d in project %s still exists", labelID, projectName)
 		}
