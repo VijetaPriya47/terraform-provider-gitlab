@@ -350,9 +350,9 @@ func (r *gitlabProjectAccessTokenResource) ModifyPlan(ctx context.Context, req r
 		// If the newly calculated expiryDate is different than what's in state, modify the plan
 		// This check is required to prevent the ID being unknown on every apply with rotation_configuration even
 		// if the calculated date is exactly the same as it currently is
-		if stateData != nil && expiryDate != nil && expiryDate.String() != stateData.ExpiresAt.ValueString() {
+		if stateData != nil && !expiryDate.IsNull() && !expiryDate.IsUnknown() && expiryDate.ValueString() != stateData.ExpiresAt.ValueString() {
 			// Set the new expiration date in the plan
-			planData.ExpiresAt = types.StringValue(expiryDate.String())
+			planData.ExpiresAt = expiryDate
 
 			// Set several attributes to unknown since they will change as part of rotation
 			planData.ID = types.StringUnknown()
@@ -361,7 +361,7 @@ func (r *gitlabProjectAccessTokenResource) ModifyPlan(ctx context.Context, req r
 
 			// Logs for assisting with support
 			tflog.Debug(ctx, "[ProjectAccessToken] Rotation is required, settings plan data", map[string]any{
-				"new_expires_at": expiryDate.String(),
+				"new_expires_at": expiryDate.ValueString(),
 				"expires_at":     stateData.ExpiresAt.ValueString(),
 				"project":        planData.Project.ValueString(),
 				"name":           planData.Name.ValueString(),
@@ -408,7 +408,7 @@ func (r *gitlabProjectAccessTokenResource) modifyPlanRevoked(ctx context.Context
 	}
 
 	// Set the planned values
-	planData.ExpiresAt = types.StringValue(expiryDate.String())
+	planData.ExpiresAt = expiryDate
 	planData.Revoked = types.BoolValue(false) // Expect the new token to be not revoked
 
 	resp.Diagnostics.Append(resp.Plan.Set(ctx, planData)...)
@@ -510,18 +510,32 @@ func (r *gitlabProjectAccessTokenResource) Create(ctx context.Context, req resou
 		return
 	}
 
-	if data.ValidatePastExpirationDate.ValueBool() {
-		err := utils.ValidateISOTimeExpiryDate(*expiryDate)
-		if err != nil {
+	// Convert types.String to *gitlab.ISOTime for API call
+	var expiryDatePtr *gitlab.ISOTime
+	if !expiryDate.IsNull() && !expiryDate.IsUnknown() {
+		isoTime, parseErr := gitlab.ParseISOTime(expiryDate.ValueString())
+		if parseErr != nil {
 			resp.Diagnostics.AddError(
-				"Error creating GitLab ProjectAccessToken",
-				err.Error(),
+				"Error parsing expiry date",
+				fmt.Sprintf("Could not parse expiry date: %s", parseErr),
 			)
 			return
 		}
+		expiryDatePtr = &isoTime
+
+		if data.ValidatePastExpirationDate.ValueBool() {
+			err := utils.ValidateISOTimeExpiryDate(isoTime)
+			if err != nil {
+				resp.Diagnostics.AddError(
+					"Error creating GitLab ProjectAccessToken",
+					err.Error(),
+				)
+				return
+			}
+		}
 	}
 
-	options.ExpiresAt = expiryDate
+	options.ExpiresAt = expiryDatePtr
 
 	token, _, err := r.client.ProjectAccessTokens.CreateProjectAccessToken(data.Project.ValueString(), options, gitlab.WithContext(ctx))
 	if err != nil {

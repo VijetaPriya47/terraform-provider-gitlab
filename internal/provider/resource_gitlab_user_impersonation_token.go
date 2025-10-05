@@ -227,23 +227,37 @@ func (r *gitlabUserImpersonationTokenResource) Create(ctx context.Context, req r
 		return
 	}
 
-	if data.ValidatePastExpirationDate.ValueBool() {
-		err := utils.ValidateISOTimeExpiryDate(*expiresAt)
-		if err != nil {
+	// Convert types.String to *time.Time for API call
+	var timeExpiresAtPtr *time.Time
+	if !expiresAt.IsNull() && !expiresAt.IsUnknown() {
+		isoTime, parseErr := gitlab.ParseISOTime(expiresAt.ValueString())
+		if parseErr != nil {
 			resp.Diagnostics.AddError(
-				"Error creating GitLab UserImpersonationToken",
-				err.Error(),
+				"Error parsing expiry date",
+				fmt.Sprintf("Could not parse expiry date: %s", parseErr),
 			)
 			return
 		}
-	}
 
-	timeExpiresAt := time.Time(*expiresAt)
+		if data.ValidatePastExpirationDate.ValueBool() {
+			err := utils.ValidateISOTimeExpiryDate(isoTime)
+			if err != nil {
+				resp.Diagnostics.AddError(
+					"Error creating GitLab UserImpersonationToken",
+					err.Error(),
+				)
+				return
+			}
+		}
+
+		timeExpiresAt := time.Time(isoTime)
+		timeExpiresAtPtr = &timeExpiresAt
+	}
 
 	options := &gitlab.CreateImpersonationTokenOptions{
 		Name:      data.Name.ValueStringPointer(),
 		Scopes:    gitlab.Ptr(scopes),
-		ExpiresAt: &timeExpiresAt,
+		ExpiresAt: timeExpiresAtPtr,
 	}
 
 	userID := data.UserID.ValueInt64()
