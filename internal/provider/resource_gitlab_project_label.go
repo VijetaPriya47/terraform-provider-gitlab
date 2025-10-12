@@ -258,41 +258,57 @@ func (r *gitlabProjectLabelResource) Delete(ctx context.Context, req resource.De
 func (r *gitlabProjectLabelResource) UpgradeState(ctx context.Context) map[int64]resource.StateUpgrader {
 	schema := r.getV1Schema()
 
-	// Create the upgrader function for V0->V1 and V1->V2
-	upgraderFunction := func(ctx context.Context, req resource.UpgradeStateRequest, resp *resource.UpgradeStateResponse) {
-		var data gitlabProjectLabelResourceModel
-		resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-
-		err := r.upgradeIdToV2Id(ctx, &data)
-		if err != nil {
-			tflog.Error(ctx, "Failed to upgrade resource ID", map[string]any{
-				"oldId":   data.ID.ValueString(),
-				"project": data.Project.ValueString(),
-			})
-			resp.Diagnostics.AddError("Failed to upgrade resource ID", fmt.Sprintf("Unable to upgrade resource ID: %s, %s", data.ID.ValueString(), err.Error()))
-			return
-		}
-
-		resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-	}
-
 	return map[int64]resource.StateUpgrader{
 		0: {
-			PriorSchema:   &schema,
-			StateUpgrader: upgraderFunction,
+			PriorSchema: &schema,
+			StateUpgrader: func(ctx context.Context, req resource.UpgradeStateRequest, resp *resource.UpgradeStateResponse) {
+				var data gitlabProjectLabelResourceModel
+				resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
+				if resp.Diagnostics.HasError() {
+					return
+				}
+
+				newData := resourceGitlabProjectLabelStateUpgradeV0(ctx, &data)
+				resp.Diagnostics.Append(resp.State.Set(ctx, &newData)...)
+			},
 		},
 		1: {
-			PriorSchema:   &schema,
-			StateUpgrader: upgraderFunction,
+			PriorSchema: &schema,
+			StateUpgrader: func(ctx context.Context, req resource.UpgradeStateRequest, resp *resource.UpgradeStateResponse) {
+				var data gitlabProjectLabelResourceModel
+				resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
+				if resp.Diagnostics.HasError() {
+					return
+				}
+
+				err := r.upgradeIdToV2Id(ctx, &data)
+				if err != nil {
+					tflog.Error(ctx, "Failed to upgrade resource ID", map[string]any{
+						"oldId":   data.ID.ValueString(),
+						"project": data.Project.ValueString(),
+					})
+					resp.Diagnostics.AddError("Failed to upgrade resource ID", fmt.Sprintf("Unable to upgrade resource ID: %s, %s", data.ID.ValueString(), err.Error()))
+					return
+				}
+
+				resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+			},
 		},
 	}
 }
 
-// upgradeIdToV2Id performs the state migration to V2 ID format (<project>:<label_id>).
-// This handles migration from both V0 (just label name) and V1 (<project>:<label_name>) to V2.
+// resourceGitlabProjectLabelStateUpgradeV0 performs the state migration from V0 to V1.
+func resourceGitlabProjectLabelStateUpgradeV0(ctx context.Context, data *gitlabProjectLabelResourceModel) *gitlabProjectLabelResourceModel {
+	oldID := data.ID.ValueString()
+	project := data.Project.ValueString()
+	tflog.Debug(ctx, "attempting state migration from V0 to V1 - changing the `id` attribute format", map[string]any{"project": project, "v0-id": oldID})
+	data.ID = types.StringValue(utils.BuildTwoPartID(&project, &oldID))
+	tflog.Debug(ctx, "migrated `id` attribute for V0 to V1", map[string]any{"v0-id": oldID, "v1-id": data.ID.ValueString()})
+	return data
+}
+
+// upgradeIdToV2Id performs the state migration from V1 to V2 ID format (<project>:<label_id>).
+// This handles migration from V1 (<project>:<label_name>) to V2 (<project>:<label_id>).
 // It first tries to use the LabelID from state, and only falls back to API calls when necessary.
 func (r *gitlabProjectLabelResource) upgradeIdToV2Id(ctx context.Context, input *gitlabProjectLabelResourceModel) error {
 	// If LabelID is already available in state, use it directly (no API call needed)
@@ -310,14 +326,10 @@ func (r *gitlabProjectLabelResource) upgradeIdToV2Id(ctx context.Context, input 
 		project := input.Project.ValueString()
 		oldID := input.ID.ValueString()
 
-		// Try to parse the old ID to get the label name
-		var labelName string
-		if _, parsedName, err := utils.ParseTwoPartID(oldID); err == nil {
-			// V1 format: <project>:<label_name>
-			labelName = parsedName
-		} else {
-			// V0 format: just the label name
-			labelName = oldID
+		// Parse the V1 ID format: <project>:<label_name>
+		_, labelName, err := utils.ParseTwoPartID(oldID)
+		if err != nil {
+			return fmt.Errorf("failed to parse V1 ID format '%s': %w", oldID, err)
 		}
 
 		tflog.Debug(ctx, "Fetching label by name to get label ID", map[string]any{

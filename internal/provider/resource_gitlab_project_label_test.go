@@ -4,10 +4,13 @@
 package provider
 
 import (
+	"context"
 	"fmt"
+	"reflect"
 	"strconv"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -16,8 +19,48 @@ import (
 	"gitlab.com/gitlab-org/terraform-provider-gitlab/internal/provider/testutil"
 )
 
-// Note: State upgrade tests are now integration tests that verify the actual migration
-// by creating resources with old provider versions and upgrading them.
+func TestAcc_GitlabProjectLabel_StateUpgradeV0(t *testing.T) {
+	t.Parallel()
+
+	testcases := []struct {
+		name            string
+		givenV0State    gitlabProjectLabelResourceModel
+		expectedV1State gitlabProjectLabelResourceModel
+	}{
+		{
+			name: "Project With ID",
+			givenV0State: gitlabProjectLabelResourceModel{
+				Project: types.StringValue("99"),
+				ID:      types.StringValue("some-label"),
+			},
+			expectedV1State: gitlabProjectLabelResourceModel{
+				Project: types.StringValue("99"),
+				ID:      types.StringValue("99:some-label"),
+			},
+		},
+		{
+			name: "Project With Namespace",
+			givenV0State: gitlabProjectLabelResourceModel{
+				Project: types.StringValue("foo/bar"),
+				ID:      types.StringValue("some-label"),
+			},
+			expectedV1State: gitlabProjectLabelResourceModel{
+				Project: types.StringValue("foo/bar"),
+				ID:      types.StringValue("foo/bar:some-label"),
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			actualV1State := resourceGitlabProjectLabelStateUpgradeV0(context.Background(), &tc.givenV0State)
+
+			if !reflect.DeepEqual(tc.expectedV1State, *actualV1State) {
+				t.Fatalf("\n\nexpected:\n\n%#v\n\ngot:\n\n%#v\n\n", tc.expectedV1State, actualV1State)
+			}
+		})
+	}
+}
 
 func TestAcc_GitlabProjectLabel_basic(t *testing.T) {
 	project := testutil.CreateProject(t)
