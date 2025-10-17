@@ -330,7 +330,7 @@ func (r *gitlabPersonalAccessTokenResource) ModifyPlan(ctx context.Context, req 
 
 	if shouldSetExpiration {
 		// We need to re-calculate the expiryDate, and set it in the plan
-		expiryDate, err := utils.DetermineExpiryDate(planData.ExpiresAt, planData.RotationConfiguration, nil)
+		expiryDate, _, err := utils.DetermineExpiryDate(planData.ExpiresAt, planData.RotationConfiguration, nil)
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Error determining new expiry date",
@@ -390,7 +390,7 @@ func (r *gitlabPersonalAccessTokenResource) modifyPlanRevoked(ctx context.Contex
 	resp.RequiresReplace = append(resp.RequiresReplace, path.Root("revoked"))
 
 	// Calculate new expiration date
-	expiryDate, err := utils.DetermineExpiryDate(planData.ExpiresAt, planData.RotationConfiguration, nil)
+	expiryDate, _, err := utils.DetermineExpiryDate(planData.ExpiresAt, planData.RotationConfiguration, nil)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error determining new expiry date",
@@ -497,7 +497,7 @@ func (r *gitlabPersonalAccessTokenResource) Create(ctx context.Context, req reso
 	}
 
 	// // Get the valid expiry date from the `expires_at`
-	expiryDate, err := utils.DetermineExpiryDate(data.ExpiresAt, data.RotationConfiguration, nil)
+	_, expiryISOTime, err := utils.DetermineExpiryDate(data.ExpiresAt, data.RotationConfiguration, nil)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error determining expiry date",
@@ -506,28 +506,16 @@ func (r *gitlabPersonalAccessTokenResource) Create(ctx context.Context, req reso
 		return
 	}
 
-	// Convert types.String to *gitlab.ISOTime for API call
-	var expiryDatePtr *gitlab.ISOTime
-	if !expiryDate.IsNull() && !expiryDate.IsUnknown() {
-		isoTime, parseErr := gitlab.ParseISOTime(expiryDate.ValueString())
-		if parseErr != nil {
+	// Use the returned gitlab.ISOTime directly for API call
+	var expiryDatePtr *gitlab.ISOTime = expiryISOTime
+	if expiryISOTime != nil && data.ValidatePastExpirationDate.ValueBool() {
+		err := utils.ValidateISOTimeExpiryDate(*expiryISOTime)
+		if err != nil {
 			resp.Diagnostics.AddError(
-				"Error parsing expiry date",
-				fmt.Sprintf("Could not parse expiry date: %s", parseErr),
+				"Error creating GitLab PersonalAccessToken",
+				err.Error(),
 			)
 			return
-		}
-		expiryDatePtr = &isoTime
-
-		if data.ValidatePastExpirationDate.ValueBool() {
-			err := utils.ValidateISOTimeExpiryDate(isoTime)
-			if err != nil {
-				resp.Diagnostics.AddError(
-					"Error creating GitLab PersonalAccessToken",
-					err.Error(),
-				)
-				return
-			}
 		}
 	}
 

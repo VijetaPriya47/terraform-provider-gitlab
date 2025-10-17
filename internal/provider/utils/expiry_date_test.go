@@ -196,7 +196,7 @@ func TestDetermineExpiryDate(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := DetermineExpiryDate(tc.expiresAt, tc.rotationConfig, tc.fallback)
+			result, _, err := DetermineExpiryDate(tc.expiresAt, tc.rotationConfig, tc.fallback)
 			hasError := err != nil
 
 			if hasError != tc.expectError {

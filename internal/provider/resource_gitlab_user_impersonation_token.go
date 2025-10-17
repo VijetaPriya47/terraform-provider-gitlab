@@ -221,26 +221,17 @@ func (r *gitlabUserImpersonationTokenResource) Create(ctx context.Context, req r
 		scopes = append(scopes, s)
 	}
 
-	expiresAt, err := utils.DetermineExpiryDate(data.ExpiresAt, nil, nil)
+	_, expiryISOTime, err := utils.DetermineExpiryDate(data.ExpiresAt, nil, nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Error determining expiry date", err.Error())
 		return
 	}
 
-	// Convert types.String to *time.Time for API call
+	// Convert gitlab.ISOTime to *time.Time for API call
 	var timeExpiresAtPtr *time.Time
-	if !expiresAt.IsNull() && !expiresAt.IsUnknown() {
-		isoTime, parseErr := gitlab.ParseISOTime(expiresAt.ValueString())
-		if parseErr != nil {
-			resp.Diagnostics.AddError(
-				"Error parsing expiry date",
-				fmt.Sprintf("Could not parse expiry date: %s", parseErr),
-			)
-			return
-		}
-
+	if expiryISOTime != nil {
 		if data.ValidatePastExpirationDate.ValueBool() {
-			err := utils.ValidateISOTimeExpiryDate(isoTime)
+			err := utils.ValidateISOTimeExpiryDate(*expiryISOTime)
 			if err != nil {
 				resp.Diagnostics.AddError(
 					"Error creating GitLab UserImpersonationToken",
@@ -250,7 +241,7 @@ func (r *gitlabUserImpersonationTokenResource) Create(ctx context.Context, req r
 			}
 		}
 
-		timeExpiresAt := time.Time(isoTime)
+		timeExpiresAt := time.Time(*expiryISOTime)
 		timeExpiresAtPtr = &timeExpiresAt
 	}
 
