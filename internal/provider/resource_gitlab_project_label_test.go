@@ -204,6 +204,68 @@ func TestAcc_GitlabProjectLabel_deprecatedResourceName(t *testing.T) {
 	})
 }
 
+func TestAccGitlabProjectLabel_schemaMigrationV0toV2(t *testing.T) {
+	project := testutil.CreateProject(t)
+	config := fmt.Sprintf(`
+	resource "gitlab_project_label" "foo" {
+		project     = "%d"
+		name        = "test-label"
+		color       = "#FF0000"
+		description = "Project label description"
+	}
+	`, project.ID)
+
+	resource.ParallelTest(t, resource.TestCase{
+		CheckDestroy: testAccCheckGitlabProjectLabelDestroy,
+		Steps: []resource.TestStep{
+			{
+				ExternalProviders: map[string]resource.ExternalProvider{
+					"gitlab": {
+						VersionConstraint: "~> 15.7", // Before V1 schema, produces V0 state.
+						Source:            "gitlabhq/gitlab",
+					},
+				},
+				Config: config,
+			},
+			{
+				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+				Config:                   config,
+			},
+		},
+	})
+}
+
+func TestAccGitlabProjectLabel_schemaMigrationV1toV2(t *testing.T) {
+	project := testutil.CreateProject(t)
+	config := fmt.Sprintf(`
+	resource "gitlab_project_label" "foo" {
+		project     = "%d"
+		name        = "test-label"
+		color       = "#FF0000"
+		description = "Project label description"
+	}
+	`, project.ID)
+
+	resource.ParallelTest(t, resource.TestCase{
+		CheckDestroy: testAccCheckGitlabProjectLabelDestroy,
+		Steps: []resource.TestStep{
+			{
+				ExternalProviders: map[string]resource.ExternalProvider{
+					"gitlab": {
+						VersionConstraint: "~> 17.3.0", // Before framework migration, produces V1 state.
+						Source:            "gitlabhq/gitlab",
+					},
+				},
+				Config: config,
+			},
+			{
+				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+				Config:                   config,
+			},
+		},
+	})
+}
+
 func TestAcc_GitlabProjectLabel_migrateFromSDKToFramework(t *testing.T) {
 	project := testutil.CreateProject(t)
 	resource.ParallelTest(t, resource.TestCase{

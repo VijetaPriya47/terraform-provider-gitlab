@@ -258,6 +258,10 @@ func (r *gitlabProjectLabelResource) Delete(ctx context.Context, req resource.De
 func (r *gitlabProjectLabelResource) UpgradeState(ctx context.Context) map[int64]resource.StateUpgrader {
 	schema := r.getV1Schema()
 
+	// We can reuse the same schema for all state upgraders because the schema definition
+	// itself didn't change between versions - only the internal ID format changed from
+	// V0 (label-name) to V1 (project:label-name) to V2 (project:label-id). The ID field
+	// is not part of the formal schema attributes, so the same schema is valid for all versions.
 	return map[int64]resource.StateUpgrader{
 		0: {
 			PriorSchema: &schema,
@@ -317,6 +321,8 @@ func (r *gitlabProjectLabelResource) upgradeIdToV2Id(ctx context.Context, input 
 			"label_id": input.LabelID.ValueInt64(),
 		})
 	} else {
+		// At this point the state has already passed through the V0→V1 upgrader, so any
+		// remaining legacy IDs are guaranteed to be in the V1 format <project>:<label_name>.
 		// LabelID is not available in state, need to fetch it from API
 		tflog.Info(ctx, "LabelID not available in state, fetching from API", map[string]any{
 			"project": input.Project.ValueString(),
