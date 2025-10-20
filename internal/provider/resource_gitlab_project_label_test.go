@@ -204,7 +204,7 @@ func TestAcc_GitlabProjectLabel_deprecatedResourceName(t *testing.T) {
 	})
 }
 
-func TestAccGitlabProjectLabel_schemaMigrationV0toV2(t *testing.T) {
+func TestAcc_GitlabProjectLabel_schemaMigrationV0toV2(t *testing.T) {
 	project := testutil.CreateProject(t)
 	config := fmt.Sprintf(`
 	resource "gitlab_project_label" "foo" {
@@ -235,7 +235,7 @@ func TestAccGitlabProjectLabel_schemaMigrationV0toV2(t *testing.T) {
 	})
 }
 
-func TestAccGitlabProjectLabel_schemaMigrationV1toV2(t *testing.T) {
+func TestAcc_GitlabProjectLabel_schemaMigrationV1toV2(t *testing.T) {
 	project := testutil.CreateProject(t)
 	config := fmt.Sprintf(`
 	resource "gitlab_project_label" "foo" {
