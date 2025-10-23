@@ -29,7 +29,7 @@ func ValidateExpiryDateValid(expiryDate time.Time) error {
 
 func DetermineExpiryDate(expiresAt types.String, rotationConfiguration *GitlabAccessTokenRotationConfiguration, expirationDaysFallback *int) (types.String, *gitlab.ISOTime, error) {
 	// Handle unknown values (e.g., from time_rotating resources during plan phase)
-	if expiresAt.IsUnknown() {
+	if expiresAt.IsUnknown() && rotationConfiguration == nil {
 		return types.StringUnknown(), nil, nil
 	}
 
