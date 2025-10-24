@@ -216,7 +216,7 @@ func TestAcc_GitlabProjectLabel_schemaMigrationV0toV2(t *testing.T) {
 	`, project.ID)
 
 	newConfig := fmt.Sprintf(`
-	resource "gitlab_project_label" "foo" {
+	resource "gitlab_label" "foo" {
 		project     = "%d"
 		name        = "test-label"
 		color       = "#FF0000"
@@ -256,7 +256,7 @@ func TestAcc_GitlabProjectLabel_schemaMigrationV1toV2(t *testing.T) {
 	`, project.ID)
 
 	newConfig := fmt.Sprintf(`
-	resource "gitlab_project_label" "foo" {
+	resource "gitlab_label" "foo" {
 		project     = "%d"
 		name        = "test-label"
 		color       = "#FF0000"
