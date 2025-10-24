@@ -206,7 +206,16 @@ func TestAcc_GitlabProjectLabel_deprecatedResourceName(t *testing.T) {
 
 func TestAcc_GitlabProjectLabel_schemaMigrationV0toV2(t *testing.T) {
 	project := testutil.CreateProject(t)
-	config := fmt.Sprintf(`
+	legacyConfig := fmt.Sprintf(`
+	resource "gitlab_label" "foo" {
+		project     = "%d"
+		name        = "test-label"
+		color       = "#FF0000"
+		description = "Project label description"
+	}
+	`, project.ID)
+
+	newConfig := fmt.Sprintf(`
 	resource "gitlab_project_label" "foo" {
 		project     = "%d"
 		name        = "test-label"
@@ -225,11 +234,11 @@ func TestAcc_GitlabProjectLabel_schemaMigrationV0toV2(t *testing.T) {
 						Source:            "gitlabhq/gitlab",
 					},
 				},
-				Config: config,
+				Config: legacyConfig,
 			},
 			{
 				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-				Config:                   config,
+				Config:                   newConfig,
 			},
 		},
 	})
@@ -237,7 +246,16 @@ func TestAcc_GitlabProjectLabel_schemaMigrationV0toV2(t *testing.T) {
 
 func TestAcc_GitlabProjectLabel_schemaMigrationV1toV2(t *testing.T) {
 	project := testutil.CreateProject(t)
-	config := fmt.Sprintf(`
+	legacyConfig := fmt.Sprintf(`
+	resource "gitlab_label" "foo" {
+		project     = "%d"
+		name        = "test-label"
+		color       = "#FF0000"
+		description = "Project label description"
+	}
+	`, project.ID)
+
+	newConfig := fmt.Sprintf(`
 	resource "gitlab_project_label" "foo" {
 		project     = "%d"
 		name        = "test-label"
@@ -256,11 +274,11 @@ func TestAcc_GitlabProjectLabel_schemaMigrationV1toV2(t *testing.T) {
 						Source:            "gitlabhq/gitlab",
 					},
 				},
-				Config: config,
+				Config: legacyConfig,
 			},
 			{
 				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-				Config:                   config,
+				Config:                   newConfig,
 			},
 		},
 	})
