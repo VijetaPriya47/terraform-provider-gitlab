@@ -179,7 +179,7 @@ func (r *gitlabProjectLabelResource) Read(ctx context.Context, req resource.Read
 		return
 	}
 
-	project, labelID, err := data.ResourceGitlabProjectLabelParseID(data.ID.ValueString())
+	project, labelID, err := r.parseIDWithFallback(ctx, data.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read resource ID", fmt.Sprintf("Unable to parse resource ID: %s, %s", data.ID.ValueString(), err.Error()))
 		return
@@ -206,7 +206,7 @@ func (r *gitlabProjectLabelResource) Update(ctx context.Context, req resource.Up
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	project, labelID, err := data.ResourceGitlabProjectLabelParseID(data.ID.ValueString())
+	project, labelID, err := r.parseIDWithFallback(ctx, data.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read resource ID", fmt.Sprintf("Unable to parse resource ID: %s, %s", data.ID.ValueString(), err.Error()))
 		return
@@ -240,7 +240,7 @@ func (r *gitlabProjectLabelResource) Delete(ctx context.Context, req resource.De
 		return
 	}
 
-	project, labelID, err := data.ResourceGitlabProjectLabelParseID(data.ID.ValueString())
+	project, labelID, err := r.parseIDWithFallback(ctx, data.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read resource ID", fmt.Sprintf("Unable to parse resource ID: %s, %s", data.ID.ValueString(), err.Error()))
 		return
@@ -409,8 +409,38 @@ func (d *gitlabProjectLabelResourceModel) ResourceGitlabProjectLabelParseID(id s
 
 	labelID, err := strconv.Atoi(rawLabelID)
 	if err != nil {
-		return "", 0, err
+		return "", 0, fmt.Errorf("unable to parse label ID as integer from '%s': %w", id, err)
 	}
 
 	return project, labelID, nil
+}
+
+// parseIDWithFallback attempts to parse the ID, and if it's in legacy format,
+// converts it to the current format using the GitLab API
+func (r *gitlabProjectLabelResource) parseIDWithFallback(ctx context.Context, id string) (string, int, error) {
+	project, rawLabelID, err := utils.ParseTwoPartID(id)
+	if err != nil {
+		return "", 0, err
+	}
+
+	// Try parsing as V2 format (numeric label ID) first
+	labelID, err := strconv.Atoi(rawLabelID)
+	if err == nil {
+		return project, labelID, nil
+	}
+
+	// If parsing as integer failed, this might be a V1 format (label name)
+	// Make API call to get the label ID by name
+	tflog.Debug(ctx, "Legacy ID format detected, converting via API", map[string]any{
+		"id":        id,
+		"project":   project,
+		"labelName": rawLabelID,
+	})
+
+	label, _, apiErr := r.client.Labels.GetLabel(project, rawLabelID, gitlab.WithContext(ctx))
+	if apiErr != nil {
+		return "", 0, fmt.Errorf("failed to convert legacy ID format '%s' via API: %w", id, apiErr)
+	}
+
+	return project, label.ID, nil
 }
