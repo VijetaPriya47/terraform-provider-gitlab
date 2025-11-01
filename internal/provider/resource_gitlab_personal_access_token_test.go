@@ -949,6 +949,63 @@ func TestAccGitlabPersonalAccessToken_revokedTokenWithPastExpiry(t *testing.T) {
 	})
 }
 
+// TestAccGitlabPersonalAccessToken_rotationConfigurationWithoutExpiresAt tests the scenario
+// from issue #6617 where a token is created with only rotation_configuration (no expires_at).
+// This verifies that the segfault fix works properly when DetermineExpiryDate handles null expires_at
+// with rotation_configuration present.
+func TestAccGitlabPersonalAccessToken_rotationConfigurationWithoutExpiresAt(t *testing.T) {
+	user := testutil.CreateUsers(t, 1)[0]
+
+	// Function for easily calculating the expiry days from the current time.
+	getCurrentTimePlusDays := func(days int) gitlab.ISOTime {
+		now := api.CurrentTime()
+		expiryDate := now.AddDate(0, 0, days)
+		expiryIsoTime, err := gitlab.ParseISOTime(expiryDate.Format(api.Iso8601))
+		if err != nil {
+			t.Fatal("Somehow failed to generate a good date", err)
+		}
+		return expiryIsoTime
+	}
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckGitlabPersonalAccessTokenDestroy,
+		Steps: []resource.TestStep{
+			// Create a Personal Access Token with only rotation_configuration (no expires_at)
+			// This matches the example from issue #6617 that was causing a segfault
+			{
+				Config: fmt.Sprintf(`
+				resource "gitlab_personal_access_token" "segfault_example" {
+					user_id = %d
+					name    = "segfault-test-token"
+					scopes  = ["api"]
+
+					rotation_configuration = {
+						expiration_days   = 30
+						rotate_before_days = 7
+					}
+				}
+				`, user.ID),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("gitlab_personal_access_token.segfault_example", "active", "true"),
+					resource.TestCheckResourceAttr("gitlab_personal_access_token.segfault_example", "rotation_configuration.expiration_days", "30"),
+					resource.TestCheckResourceAttr("gitlab_personal_access_token.segfault_example", "rotation_configuration.rotate_before_days", "7"),
+					resource.TestCheckResourceAttr("gitlab_personal_access_token.segfault_example", "expires_at", getCurrentTimePlusDays(30).String()),
+					resource.TestCheckResourceAttrSet("gitlab_personal_access_token.segfault_example", "token"),
+					resource.TestCheckResourceAttrSet("gitlab_personal_access_token.segfault_example", "created_at"),
+				),
+			},
+			// Verify upstream resource with an import
+			{
+				ResourceName:            "gitlab_personal_access_token.segfault_example",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"token", "rotation_configuration", "validate_past_expiration_date"},
+			},
+		},
+	})
+}
+
 func revokePersonalAccessToken(userID int, tokenName string) error {
 	tokenID, err := personalAccessTokenID(userID, tokenName)
 	if err != nil {
