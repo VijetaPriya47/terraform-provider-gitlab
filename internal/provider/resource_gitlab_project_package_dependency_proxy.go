@@ -359,7 +359,7 @@ query($fullPath: ID!) {
 	}
 
 	var response *readProjectDependencyProxyPackagesGraphQLResponse
-	_, err := client.GraphQL.Do(gitlab.GraphQLQuery{Query: graphQLcall}, &response)
+	_, err := client.GraphQL.Do(gitlab.GraphQLQuery{Query: graphQLcall, Variables: variables}, &response)
 	if err != nil {
 		return nil, err
 	}
