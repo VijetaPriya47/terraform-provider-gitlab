@@ -343,17 +343,20 @@ mutation($projectPath: String!, $enabled: Boolean!, $url: String!, $username: St
 
 // readProjectDependencyProxyPackagesSettings uses the GraphQL API to read settings
 func readProjectDependencyProxyPackagesSettings(client *gitlab.Client, project *gitlab.Project) (*readProjectDependencyProxyPackagesGraphQLResponse, error) {
-	graphQLcall := fmt.Sprintf(`
-query {
-  project(fullPath: "%s") {
+	graphQLcall := `
+query($fullPath: ID!) {
+  project(fullPath: $fullPath) {
     dependencyProxyPackagesSetting {
       enabled
       mavenExternalRegistryUrl
       mavenExternalRegistryUsername
     }
   }
-}
-`, project.PathWithNamespace)
+}`
+
+	variables := map[string]interface{}{
+		"fullPath": project.PathWithNamespace,
+	}
 
 	var response *readProjectDependencyProxyPackagesGraphQLResponse
 	_, err := client.GraphQL.Do(gitlab.GraphQLQuery{Query: graphQLcall}, &response)
