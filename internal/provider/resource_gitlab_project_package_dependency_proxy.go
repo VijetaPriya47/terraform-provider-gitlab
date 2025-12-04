@@ -328,7 +328,7 @@ mutation($projectPath: String!, $enabled: Boolean!, $url: String!, $username: St
 	}
 
 	var response *updateProjectDependencyProxyPackagesGraphQLResponse
-	_, err := r.client.GraphQL.Do(gitlab.GraphQLQuery{Query: graphQLcall}, &response)
+	_, err := r.client.GraphQL.Do(gitlab.GraphQLQuery{Query: graphQLcall, Variables: variables}, &response)
 	if err != nil {
 		return nil, err
 	}
