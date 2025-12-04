@@ -300,14 +300,15 @@ func (r *gitlabProjectPackageDependencyProxyResource) modelToStateModel(data *gi
 
 // updateDependencyProxyPackagesSettings uses the GraphQL API to update settings
 func (r *gitlabProjectPackageDependencyProxyResource) updateDependencyProxyPackagesSettings(project *gitlab.Project, enabled bool, url, username, password string) (*updateProjectDependencyProxyPackagesGraphQLResponse, error) {
-	graphQLcall := fmt.Sprintf(`
-mutation {
+	// Use variables to prevent GraphQL injection
+	graphQLcall := `
+mutation($projectPath: String!, $enabled: Boolean!, $url: String!, $username: String!, $password: String!) {
   updateDependencyProxyPackagesSettings(input: {
-    projectPath: "%s",
-    enabled: %t,
-    mavenExternalRegistryUrl: "%s",
-    mavenExternalRegistryUsername: "%s",
-    mavenExternalRegistryPassword: "%s"
+    projectPath: $projectPath,
+    enabled: $enabled,
+    mavenExternalRegistryUrl: $url,
+    mavenExternalRegistryUsername: $username,
+    mavenExternalRegistryPassword: $password
   }){
     errors
     dependencyProxyPackagesSetting {
@@ -316,7 +317,15 @@ mutation {
       mavenExternalRegistryUsername
     }
   }
-}`, project.PathWithNamespace, enabled, url, username, password)
+}`
+
+	variables := map[string]interface{}{
+		"projectPath": project.PathWithNamespace,
+		"enabled":     enabled,
+		"url":         url,
+		"username":    username,
+		"password":    password,
+	}
 
 	var response *updateProjectDependencyProxyPackagesGraphQLResponse
 	_, err := r.client.GraphQL.Do(gitlab.GraphQLQuery{Query: graphQLcall}, &response)
