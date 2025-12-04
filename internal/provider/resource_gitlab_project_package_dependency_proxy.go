@@ -300,15 +300,14 @@ func (r *gitlabProjectPackageDependencyProxyResource) modelToStateModel(data *gi
 
 // updateDependencyProxyPackagesSettings uses the GraphQL API to update settings
 func (r *gitlabProjectPackageDependencyProxyResource) updateDependencyProxyPackagesSettings(project *gitlab.Project, enabled bool, url, username, password string) (*updateProjectDependencyProxyPackagesGraphQLResponse, error) {
-	// Use variables to prevent GraphQL injection
-	graphQLcall := `
-mutation($projectPath: String!, $enabled: Boolean!, $url: String!, $username: String!, $password: String!) {
+	graphQLcall := fmt.Sprintf(`
+mutation {
   updateDependencyProxyPackagesSettings(input: {
-    projectPath: $projectPath,
-    enabled: $enabled,
-    mavenExternalRegistryUrl: $url,
-    mavenExternalRegistryUsername: $username,
-    mavenExternalRegistryPassword: $password
+    projectPath: "%s",
+    enabled: %t,
+    mavenExternalRegistryUrl: "%s",
+    mavenExternalRegistryUsername: "%s",
+    mavenExternalRegistryPassword: "%s"
   }){
     errors
     dependencyProxyPackagesSetting {
@@ -317,18 +316,10 @@ mutation($projectPath: String!, $enabled: Boolean!, $url: String!, $username: St
       mavenExternalRegistryUsername
     }
   }
-}`
-
-	variables := map[string]interface{}{
-		"projectPath": project.PathWithNamespace,
-		"enabled":     enabled,
-		"url":         url,
-		"username":    username,
-		"password":    password,
-	}
+}`, project.PathWithNamespace, enabled, url, username, password)
 
 	var response *updateProjectDependencyProxyPackagesGraphQLResponse
-	_, err := r.client.GraphQL.Do(gitlab.GraphQLQuery{Query: graphQLcall, Variables: variables}, &response)
+	_, err := r.client.GraphQL.Do(gitlab.GraphQLQuery{Query: graphQLcall}, &response)
 	if err != nil {
 		return nil, err
 	}
@@ -343,23 +334,20 @@ mutation($projectPath: String!, $enabled: Boolean!, $url: String!, $username: St
 
 // readProjectDependencyProxyPackagesSettings uses the GraphQL API to read settings
 func readProjectDependencyProxyPackagesSettings(client *gitlab.Client, project *gitlab.Project) (*readProjectDependencyProxyPackagesGraphQLResponse, error) {
-	graphQLcall := `
-query($fullPath: ID!) {
-  project(fullPath: $fullPath) {
+	graphQLcall := fmt.Sprintf(`
+query {
+  project(fullPath: "%s") {
     dependencyProxyPackagesSetting {
       enabled
       mavenExternalRegistryUrl
       mavenExternalRegistryUsername
     }
   }
-}`
-
-	variables := map[string]interface{}{
-		"fullPath": project.PathWithNamespace,
-	}
+}
+`, project.PathWithNamespace)
 
 	var response *readProjectDependencyProxyPackagesGraphQLResponse
-	_, err := client.GraphQL.Do(gitlab.GraphQLQuery{Query: graphQLcall, Variables: variables}, &response)
+	_, err := client.GraphQL.Do(gitlab.GraphQLQuery{Query: graphQLcall}, &response)
 	if err != nil {
 		return nil, err
 	}

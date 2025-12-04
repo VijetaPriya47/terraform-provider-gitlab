@@ -10,9 +10,9 @@ resource "gitlab_project_package_dependency_proxy" "example" {
 resource "gitlab_project_package_dependency_proxy" "authenticated" {
   project = gitlab_project.example.id
 
-  enabled                           = true
-  maven_external_registry_url       = "https://private-repo.example.com/maven/"
-  maven_external_registry_username  = "maven_user"
-  maven_external_registry_password  = var.maven_registry_password
+  enabled                          = true
+  maven_external_registry_url      = "https://private-repo.example.com/maven/"
+  maven_external_registry_username = "maven_user"
+  maven_external_registry_password = var.maven_registry_password
 }
 
